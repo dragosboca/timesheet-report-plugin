@@ -27,7 +27,7 @@ export abstract class BaseChart implements IChartRenderer {
   constructor(plugin: TimesheetReportPlugin) {
     this.plugin = plugin;
     this.theme = new ChartTheme(plugin);
-    this.formatter = new Formatter(plugin.settings.currencySymbol || '€');
+    this.formatter = new Formatter(plugin.settings.currencySymbol || '€', plugin.settings.dateFormat || 'DD/MM/YYYY');
   }
 
   /**

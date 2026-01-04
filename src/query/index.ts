@@ -193,7 +193,6 @@ export {
 // ============================================================================
 
 export {
-  columnMapper,
   ColumnMapper
 } from './column-mapper';
 

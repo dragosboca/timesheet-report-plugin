@@ -7,9 +7,11 @@ import { DateUtils } from '../utils/date-utils';
  */
 export class Formatter {
   private currencySymbol: string;
+  private dateFormat: 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD';
 
-  constructor(currencySymbol = '€') {
+  constructor(currencySymbol = '€', dateFormat: 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD' = 'DD/MM/YYYY') {
     this.currencySymbol = currencySymbol;
+    this.dateFormat = dateFormat;
   }
 
   /**
@@ -62,7 +64,7 @@ export class Formatter {
       return '';
     }
 
-    return DateUtils.formatDate(date);
+    return DateUtils.formatDate(date, this.dateFormat);
   }
 
   /**

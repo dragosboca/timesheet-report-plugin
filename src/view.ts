@@ -114,10 +114,10 @@ export class TimesheetReportView extends ItemView {
         this.plugin.debugLogger.log('Processing timesheet data...');
       }
 
-      // Create query for current year data
+      // Create query for all data
       const query: TimesheetQuery = {
         view: 'full',
-        period: 'current-year',
+        period: 'all-time',
         size: 'normal'
       };
 

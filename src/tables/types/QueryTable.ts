@@ -99,7 +99,8 @@ export class QueryTable extends BaseTable<Record<string, unknown>> {
       return (value: unknown) => {
         if (!value) return '';
         const date = value instanceof Date ? value : new Date(value as string);
-        return DateUtils.formatDate(date);
+        const dateFormat = this.plugin?.settings?.dateFormat || 'DD/MM/YYYY';
+        return DateUtils.formatDate(date, dateFormat);
       };
     }
 

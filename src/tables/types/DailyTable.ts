@@ -29,7 +29,7 @@ export class DailyTable extends BaseTable<DailyEntry> {
         format: (value: unknown) => {
           if (!value) return '';
           const date = value instanceof Date ? value : new Date(value as string);
-          return DateUtils.formatDate(date);
+          return DateUtils.formatDate(date, this.plugin.settings.dateFormat);
         }
       },
       {

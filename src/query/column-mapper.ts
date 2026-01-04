@@ -3,6 +3,8 @@
 
 import { TableColumn } from '../tables/base/TableConfig';
 import { ShowClauseNode, IdentifierNode } from './ast';
+import { DateUtils } from '../utils/date-utils';
+import TimesheetReportPlugin from '../main';
 
 export interface ColumnDefinition {
   key: string;
@@ -33,8 +35,10 @@ export interface EnhancedShowField {
 
 export class ColumnMapper {
   private availableColumns: Map<string, ColumnDefinition>;
+  private plugin?: TimesheetReportPlugin;
 
-  constructor() {
+  constructor(plugin?: TimesheetReportPlugin) {
+    this.plugin = plugin;
     this.availableColumns = new Map();
     this.initializeAvailableColumns();
   }
@@ -474,18 +478,24 @@ export class ColumnMapper {
   private formatDate(value: unknown): string {
     if (!value) return '';
 
-    if (value instanceof Date) {
-      return value.toLocaleDateString();
-    }
+    let date: Date | null = null;
 
-    if (typeof value === 'string') {
-      const date = new Date(value);
-      if (!isNaN(date.getTime())) {
-        return date.toLocaleDateString();
+    if (value instanceof Date) {
+      date = value;
+    } else if (typeof value === 'string') {
+      date = new Date(value);
+      if (isNaN(date.getTime())) {
+        return String(value);
       }
     }
 
-    return String(value);
+    if (!date) {
+      return String(value);
+    }
+
+    // Use plugin settings for date format, fallback to DD/MM/YYYY if plugin not set
+    const dateFormat = this.plugin?.settings?.dateFormat || 'DD/MM/YYYY';
+    return DateUtils.formatDate(date, dateFormat);
   }
 
   /**
@@ -603,6 +613,3 @@ export class ColumnMapper {
       .map(([key, _]) => key);
   }
 }
-
-// Export singleton instance
-export const columnMapper = new ColumnMapper();

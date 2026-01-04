@@ -1,6 +1,25 @@
 import { TFile, TFolder, normalizePath, App } from 'obsidian';
 import TimesheetReportPlugin from '../main';
 import { ProcessedData } from '../query/interpreter/executor';
+import { DateUtils } from '../utils/date-utils';
+
+/**
+ * Context data for placeholder replacement
+ */
+interface PlaceholderContext {
+  table?: string;
+  reportName?: string;
+  totalHours?: number;
+  totalInvoiced?: number;
+  utilization?: number;
+  entryCount?: number;
+  year?: number;
+  month?: number;
+  startDate?: string;
+  endDate?: string;
+  monthYear?: string;
+  reportPeriod?: string;
+}
 
 export class TemplateManager {
   private plugin: TimesheetReportPlugin;
@@ -191,54 +210,46 @@ ${this.getProjectSpecificSummary()}
       throw new Error('Month must be between 1 and 12');
     }
 
-    let content = templateContent;
-
-    // Calculate additional values
-    const project = this.plugin.settings.project;
+    // Calculate month-specific values
     const monthNames = [
       'January', 'February', 'March', 'April', 'May', 'June',
       'July', 'August', 'September', 'October', 'November', 'December'
     ];
-
     const monthName = monthNames[month - 1];
     const reportPeriod = `${monthName} ${year}`;
-    const now = new Date();
 
-    // Basic replacements
-    content = this.replaceAll(content, '{{TABLE_PLACEHOLDER}}', table || '');
-    content = this.replaceAll(content, '{{MONTH_YEAR}}', reportPeriod);
-    content = this.replaceAll(content, '{{MONTH_HOURS}}', this.formatNumber(totalHours));
-    content = this.replaceAll(content, '{{REPORT_PERIOD}}', reportPeriod);
-    content = this.replaceAll(content, '{{GENERATION_DATE}}', now.toLocaleDateString());
+    // Build context for placeholder resolution
+    const context: PlaceholderContext = {
+      table,
+      totalHours,
+      year,
+      month,
+      monthYear: reportPeriod,
+      reportPeriod,
+    };
 
-    // Project-specific replacements
-    if (project?.budgetHours && typeof project.budgetHours === 'number') {
-      const remainingHours = project.budgetHours - totalHours;
-      content = this.replaceAll(content, '{{REMAINING_HOURS}}', this.formatNumber(remainingHours));
-    } else {
-      content = this.replaceAll(content, '{{REMAINING_HOURS}}', 'N/A');
-    }
+    // Define allowed placeholders for monthly reports
+    const allowedPlaceholders = [
+      '{{TABLE_PLACEHOLDER}}',
+      '{{MONTH_YEAR}}',
+      '{{MONTH_HOURS}}',
+      '{{TOTAL_HOURS}}',
+      '{{REPORT_PERIOD}}',
+      '{{TOTAL_VALUE}}',
+      '{{GENERATION_DATE}}',
+      '{{CURRENT_DATE}}',
+      '{{CURRENT_YEAR}}',
+      '{{CURRENT_MONTH}}',
+      '{{PROJECT_NAME}}',
+      '{{PROJECT_TYPE}}',
+      '{{CURRENCY}}',
+      '{{BUDGET_HOURS}}',
+      '{{REMAINING_HOURS}}',
+    ];
 
-    if (project?.defaultRate && typeof project.defaultRate === 'number') {
-      const totalValue = totalHours * project.defaultRate;
-      const currencySymbol = this.plugin.settings.currencySymbol || '$';
-      const formattedValue = `${currencySymbol}${this.formatNumber(totalValue)}`;
-      content = this.replaceAll(content, '{{TOTAL_VALUE}}', formattedValue);
-    } else {
-      content = this.replaceAll(content, '{{TOTAL_VALUE}}', 'N/A');
-    }
-
-    // Additional useful placeholders
-    content = this.replaceAll(content, '{{PROJECT_NAME}}', project?.name || 'Unknown Project');
-    content = this.replaceAll(content, '{{PROJECT_TYPE}}', this.getProjectTypeDisplay());
-    content = this.replaceAll(content, '{{CURRENCY}}', this.plugin.settings.currencySymbol || '$');
-
-    // Date/time placeholders
-    content = this.replaceAll(content, '{{CURRENT_YEAR}}', now.getFullYear().toString());
-    content = this.replaceAll(content, '{{CURRENT_MONTH}}', (now.getMonth() + 1).toString());
-    content = this.replaceAll(content, '{{CURRENT_DATE}}', now.toISOString().split('T')[0]);
-
-    return content;
+    // Get placeholder subset and apply replacements
+    const replacements = this.getPlaceholderSubset(context, allowedPlaceholders);
+    return this.applyReplacements(templateContent, replacements);
   }
 
   /**
@@ -256,58 +267,67 @@ ${this.getProjectSpecificSummary()}
       throw new Error('Template content is required');
     }
 
-    let content = templateContent;
-
-    // Calculate additional values
-    const project = this.plugin.settings.project;
-    const now = new Date();
-
-    // Basic replacements
-    content = this.replaceAll(content, '{{TABLE_PLACEHOLDER}}', table || '');
-    content = this.replaceAll(content, '{{REPORT_NAME}}', reportName);
-    content = this.replaceAll(content, '{{START_DATE}}', startDate);
-    content = this.replaceAll(content, '{{END_DATE}}', endDate);
-    content = this.replaceAll(content, '{{REPORT_PERIOD}}', `${startDate} to ${endDate}`);
-    content = this.replaceAll(content, '{{GENERATION_DATE}}', now.toLocaleDateString());
-
-    // Summary data replacements
+    // Extract summary data
     const totalHours = data.summary?.totalHours || 0;
     const totalInvoiced = data.summary?.totalInvoiced || 0;
     const utilization = data.summary?.utilization || 0;
     const entryCount = data.entries?.length || 0;
 
-    content = this.replaceAll(content, '{{TOTAL_HOURS}}', this.formatNumber(totalHours));
-    content = this.replaceAll(content, '{{MONTH_HOURS}}', this.formatNumber(totalHours)); // Alias for compatibility
-    content = this.replaceAll(content, '{{ENTRY_COUNT}}', entryCount.toString());
-    content = this.replaceAll(content, '{{UTILIZATION}}', `${Math.round(utilization * 100)}%`);
+    // Calculate month/year from start date
+    const startDateObj = new Date(startDate);
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    const monthYear = `${monthNames[startDateObj.getMonth()]} ${startDateObj.getFullYear()}`;
 
-    // Currency and value replacements
-    const currencySymbol = this.plugin.settings.currencySymbol || '$';
-    content = this.replaceAll(content, '{{CURRENCY}}', currencySymbol);
-    content = this.replaceAll(content, '{{TOTAL_INVOICED}}', `${currencySymbol}${this.formatNumber(totalInvoiced)}`);
-    content = this.replaceAll(content, '{{TOTAL_REVENUE}}', `${currencySymbol}${this.formatNumber(totalInvoiced)}`);
-    content = this.replaceAll(content, '{{TOTAL_VALUE}}', `${currencySymbol}${this.formatNumber(totalInvoiced)}`);
+    // Format start and end dates according to user settings
+    const formattedStartDate = DateUtils.formatDate(startDateObj, this.plugin.settings.dateFormat);
+    const formattedEndDate = DateUtils.formatDate(new Date(endDate), this.plugin.settings.dateFormat);
 
-    // Project-specific replacements
-    if (project?.budgetHours && typeof project.budgetHours === 'number') {
-      const remainingHours = project.budgetHours - totalHours;
-      content = this.replaceAll(content, '{{REMAINING_HOURS}}', this.formatNumber(remainingHours));
-      content = this.replaceAll(content, '{{BUDGET_HOURS}}', this.formatNumber(project.budgetHours));
-    } else {
-      content = this.replaceAll(content, '{{REMAINING_HOURS}}', 'N/A');
-      content = this.replaceAll(content, '{{BUDGET_HOURS}}', 'N/A');
-    }
+    // Build context for placeholder resolution
+    const context: PlaceholderContext = {
+      table,
+      reportName,
+      totalHours,
+      totalInvoiced,
+      utilization,
+      entryCount,
+      startDate: formattedStartDate,
+      endDate: formattedEndDate,
+      monthYear,
+      reportPeriod: `${formattedStartDate} to ${formattedEndDate}`,
+    };
 
-    // Project information
-    content = this.replaceAll(content, '{{PROJECT_NAME}}', project?.name || 'Unknown Project');
-    content = this.replaceAll(content, '{{PROJECT_TYPE}}', this.getProjectTypeDisplay());
+    // Define allowed placeholders for interval reports
+    const allowedPlaceholders = [
+      '{{TABLE_PLACEHOLDER}}',
+      '{{REPORT_NAME}}',
+      '{{START_DATE}}',
+      '{{END_DATE}}',
+      '{{MONTH_YEAR}}',
+      '{{REPORT_PERIOD}}',
+      '{{TOTAL_HOURS}}',
+      '{{MONTH_HOURS}}',
+      '{{ENTRY_COUNT}}',
+      '{{UTILIZATION}}',
+      '{{TOTAL_INVOICED}}',
+      '{{TOTAL_REVENUE}}',
+      '{{TOTAL_VALUE}}',
+      '{{GENERATION_DATE}}',
+      '{{CURRENT_DATE}}',
+      '{{CURRENT_YEAR}}',
+      '{{CURRENT_MONTH}}',
+      '{{PROJECT_NAME}}',
+      '{{PROJECT_TYPE}}',
+      '{{CURRENCY}}',
+      '{{BUDGET_HOURS}}',
+      '{{REMAINING_HOURS}}',
+    ];
 
-    // Date/time placeholders
-    content = this.replaceAll(content, '{{CURRENT_YEAR}}', now.getFullYear().toString());
-    content = this.replaceAll(content, '{{CURRENT_MONTH}}', (now.getMonth() + 1).toString());
-    content = this.replaceAll(content, '{{CURRENT_DATE}}', now.toISOString().split('T')[0]);
-
-    return content;
+    // Get placeholder subset and apply replacements
+    const replacements = this.getPlaceholderSubset(context, allowedPlaceholders);
+    return this.applyReplacements(templateContent, replacements);
   }
 
   /**
@@ -315,6 +335,100 @@ ${this.getProjectSpecificSummary()}
    */
   private replaceAll(text: string, placeholder: string, replacement: string): string {
     return text.split(placeholder).join(replacement);
+  }
+
+  /**
+   * Apply a map of placeholder replacements to content
+   */
+  private applyReplacements(content: string, replacements: Map<string, () => string>): string {
+    replacements.forEach((getValue, placeholder) => {
+      content = this.replaceAll(content, placeholder, getValue());
+    });
+    return content;
+  }
+
+  /**
+   * Master registry of all available placeholders with their value functions
+   */
+  private getAllPlaceholders(context: PlaceholderContext): Map<string, () => string> {
+    const project = this.plugin.settings.project;
+    const currencySymbol = this.plugin.settings.currencySymbol || '$';
+    const now = new Date();
+
+    return new Map([
+      // Basic placeholders
+      ['{{TABLE_PLACEHOLDER}}', () => context.table || ''],
+      ['{{REPORT_NAME}}', () => context.reportName || ''],
+
+      // Date/time placeholders
+      ['{{GENERATION_DATE}}', () => DateUtils.formatDate(now, this.plugin.settings.dateFormat)],
+      ['{{CURRENT_DATE}}', () => DateUtils.formatDate(now, this.plugin.settings.dateFormat)],
+      ['{{CURRENT_YEAR}}', () => now.getFullYear().toString()],
+      ['{{CURRENT_MONTH}}', () => (now.getMonth() + 1).toString()],
+      ['{{START_DATE}}', () => context.startDate || ''],
+      ['{{END_DATE}}', () => context.endDate || ''],
+      ['{{MONTH_YEAR}}', () => context.monthYear || ''],
+      ['{{REPORT_PERIOD}}', () => context.reportPeriod || ''],
+
+      // Project information
+      ['{{PROJECT_NAME}}', () => project?.name || 'Unknown Project'],
+      ['{{PROJECT_TYPE}}', () => this.getProjectTypeDisplay()],
+      ['{{CURRENCY}}', () => currencySymbol],
+
+      // Hours and metrics
+      ['{{TOTAL_HOURS}}', () => this.formatNumber(context.totalHours || 0)],
+      ['{{MONTH_HOURS}}', () => this.formatNumber(context.totalHours || 0)], // Alias
+      ['{{ENTRY_COUNT}}', () => (context.entryCount || 0).toString()],
+      ['{{UTILIZATION}}', () => `${Math.round((context.utilization || 0) * 100)}%`],
+
+      // Budget information
+      ['{{BUDGET_HOURS}}', () => {
+        if (project?.budgetHours && typeof project.budgetHours === 'number') {
+          return this.formatNumber(project.budgetHours);
+        }
+        return 'N/A';
+      }],
+      ['{{REMAINING_HOURS}}', () => {
+        if (project?.budgetHours && typeof project.budgetHours === 'number') {
+          const remainingHours = project.budgetHours - (context.totalHours || 0);
+          return this.formatNumber(remainingHours);
+        }
+        return 'N/A';
+      }],
+
+      // Financial information
+      ['{{TOTAL_INVOICED}}', () => `${currencySymbol}${this.formatNumber(context.totalInvoiced || 0)}`],
+      ['{{TOTAL_REVENUE}}', () => `${currencySymbol}${this.formatNumber(context.totalInvoiced || 0)}`],
+      ['{{TOTAL_VALUE}}', () => {
+        // For interval reports, use totalInvoiced
+        if (context.totalInvoiced !== undefined) {
+          return `${currencySymbol}${this.formatNumber(context.totalInvoiced)}`;
+        }
+        // For monthly reports, calculate from rate and hours
+        if (project?.defaultRate && typeof project.defaultRate === 'number' && context.totalHours) {
+          const totalValue = context.totalHours * project.defaultRate;
+          return `${currencySymbol}${this.formatNumber(totalValue)}`;
+        }
+        return 'N/A';
+      }],
+    ]);
+  }
+
+  /**
+   * Get subset of placeholders for specific report type
+   */
+  private getPlaceholderSubset(context: PlaceholderContext, allowedPlaceholders: string[]): Map<string, () => string> {
+    const allPlaceholders = this.getAllPlaceholders(context);
+    const subset = new Map<string, () => string>();
+
+    allowedPlaceholders.forEach(placeholder => {
+      const value = allPlaceholders.get(placeholder);
+      if (value) {
+        subset.set(placeholder, value);
+      }
+    });
+
+    return subset;
   }
 
   /**
@@ -399,7 +513,7 @@ ${this.getProjectSpecificSummary()}
       throw new Error(`Template file already exists: ${templatePath}`);
     }
 
-    const sampleContent = this.getSampleTemplateContent();
+    const sampleContent = this.getSampleTemplate();
 
     try {
       const newFile = await this.app.vault.create(templatePath, sampleContent);
@@ -411,9 +525,9 @@ ${this.getProjectSpecificSummary()}
   }
 
   /**
-   * Get sample template content for new templates
+   * Get sample template content for new templates or as default template
    */
-  private getSampleTemplateContent(): string {
+  getSampleTemplate(): string {
     return `# {{PROJECT_NAME}} - {{REPORT_NAME}}
 
 ## Project Details
