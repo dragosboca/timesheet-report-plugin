@@ -14,6 +14,7 @@ import {
   ClauseContext,
   ClauseValidationResult
 } from './base';
+import { DateUtils } from '../../utils/date-utils';
 
 // ============================================================================
 // SHOW CLAUSE RESULT
@@ -355,14 +356,14 @@ function formatInteger(value: number): string {
 }
 
 function formatDate(value: any, options?: any): string {
-  const locale = options?.locale || 'en-US';
-
   try {
     const date = new Date(value);
     if (isNaN(date.getTime())) {
       return String(value);
     }
-    return date.toLocaleDateString(locale);
+    // Use the user's dateFormat setting if available, otherwise default to DD/MM/YYYY
+    const dateFormat = options?.dateFormat || 'DD/MM/YYYY';
+    return DateUtils.formatDate(date, dateFormat as 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD');
   } catch {
     return String(value);
   }

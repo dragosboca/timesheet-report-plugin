@@ -7,6 +7,7 @@ export interface TimesheetReportSettings {
   hoursPerWorkday: number;      // Hours per working day
   refreshInterval: number;
   debugMode: boolean;
+  dateFormat: 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD'; // Date format preference
   reportTemplateFolder: string; // Folder containing report templates
   reportOutputFolder: string;   // Where to save generated reports
   defaultReportTemplate: string; // Default template for report generation
@@ -34,6 +35,7 @@ export const DEFAULT_SETTINGS: TimesheetReportSettings = {
   hoursPerWorkday: 8,        // Default 8 hours per workday
   refreshInterval: 60,       // in minutes
   debugMode: false,
+  dateFormat: 'DD/MM/YYYY',  // Default to DD/MM/YYYY format
   reportTemplateFolder: 'Templates',
   reportOutputFolder: 'Reports/Timesheet',
   defaultReportTemplate: '',
@@ -63,9 +65,62 @@ export class TimesheetReportSettingTab extends PluginSettingTab {
     return !!(this.app as any).plugins?.plugins?.['obsidian-style-settings'];
   }
 
+  private async getAvailableFolders(): Promise<string[]> {
+    const folders: string[] = [];
+
+    const collectFolders = (folder: any, path: string = '') => {
+      if (folder && 'children' in folder) {
+        const children = (folder as any).children;
+        for (const child of children) {
+          if ('children' in child) {
+            const childPath = path ? `${path}/${child.name}` : child.name;
+            folders.push(childPath);
+            collectFolders(child, childPath);
+          }
+        }
+      }
+    };
+
+    try {
+      const rootFolder = this.app.vault.getRoot();
+      collectFolders(rootFolder);
+    } catch (error) {
+      console.warn('Could not load folders:', error);
+    }
+
+    return folders.sort();
+  }
+
+  private async getAvailableTemplates(): Promise<string[]> {
+    const templateFolder = this.plugin.settings.reportTemplateFolder || 'Templates';
+    const templates: string[] = [];
+
+    try {
+      const folder = this.app.vault.getAbstractFileByPath(templateFolder);
+      if (folder && 'children' in folder) {
+        const children = (folder as any).children;
+        for (const child of children) {
+          if (child.path.endsWith('.md')) {
+            templates.push(child.path);
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('Could not load templates:', error);
+    }
+
+    return templates;
+  }
+
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
+
+    // Render settings asynchronously
+    this.renderSettings(containerEl);
+  }
+
+  private async renderSettings(containerEl: HTMLElement): Promise<void> {
 
     // Timesheet folder path
     new Setting(containerEl)
@@ -88,6 +143,20 @@ export class TimesheetReportSettingTab extends PluginSettingTab {
         .setValue(this.plugin.settings.currencySymbol)
         .onChange(async (value) => {
           this.plugin.settings.currencySymbol = value;
+          await this.plugin.saveSettings();
+        }));
+
+    // Date format
+    new Setting(containerEl)
+      .setName('Date Format')
+      .setDesc('Format for displaying dates in reports and tables')
+      .addDropdown(dropdown => dropdown
+        .addOption('DD/MM/YYYY', 'DD/MM/YYYY (31/12/2025)')
+        .addOption('MM/DD/YYYY', 'MM/DD/YYYY (12/31/2025)')
+        .addOption('YYYY-MM-DD', 'YYYY-MM-DD (2025-12-31)')
+        .setValue(this.plugin.settings.dateFormat)
+        .onChange(async (value) => {
+          this.plugin.settings.dateFormat = value as 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD';
           await this.plugin.saveSettings();
         }));
 
@@ -210,16 +279,28 @@ export class TimesheetReportSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName('Report Generation').setHeading();
 
     // Report template folder
+    const folders = await this.getAvailableFolders();
     new Setting(containerEl)
       .setName('Report Template Folder')
       .setDesc('The folder where your report templates are stored')
-      .addText(text => text
-        .setPlaceholder('Templates')
-        .setValue(this.plugin.settings.reportTemplateFolder)
-        .onChange(async (value) => {
+      .addDropdown(dropdown => {
+        dropdown.addOption('Templates', 'Templates (default)');
+
+        folders.forEach(folder => {
+          if (folder !== 'Templates') {
+            dropdown.addOption(folder, folder);
+          }
+        });
+
+        dropdown.setValue(this.plugin.settings.reportTemplateFolder || 'Templates');
+
+        dropdown.onChange(async (value) => {
           this.plugin.settings.reportTemplateFolder = value;
           await this.plugin.saveSettings();
-        }));
+          containerEl.empty();
+          await this.renderSettings(containerEl); // Refresh to update template list
+        });
+      });
 
     // Report output folder
     new Setting(containerEl)
@@ -234,16 +315,24 @@ export class TimesheetReportSettingTab extends PluginSettingTab {
         }));
 
     // Default report template
+    const templates = await this.getAvailableTemplates();
     new Setting(containerEl)
       .setName('Default Report Template')
-      .setDesc('Default template to use for report generation (leave empty to use built-in template)')
-      .addText(text => text
-        .setPlaceholder('Templates/Monthly Report Template.md')
-        .setValue(this.plugin.settings.defaultReportTemplate)
-        .onChange(async (value) => {
+      .setDesc('Default template to use for report generation')
+      .addDropdown(dropdown => {
+        dropdown.addOption('', 'Built-in Template');
+
+        templates.forEach(template => {
+          dropdown.addOption(template, template);
+        });
+
+        dropdown.setValue(this.plugin.settings.defaultReportTemplate || '');
+
+        dropdown.onChange(async (value) => {
           this.plugin.settings.defaultReportTemplate = value;
           await this.plugin.saveSettings();
-        }));
+        });
+      });
 
     // Color settings section
     new Setting(containerEl).setName('Appearance').setHeading();

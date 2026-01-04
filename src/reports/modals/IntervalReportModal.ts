@@ -4,7 +4,6 @@ import { TimesheetQuery, QueryInterpreter, QueryExecutor } from '../../query';
 import { TableFactory } from '../../tables/TableFactory';
 import { TableOptions } from '../../tables/base/TableConfig';
 import { ReportGenerator } from '../ReportGenerator';
-import { DateUtils } from '../../utils/date-utils';
 
 interface DateInterval {
   start: Date;
@@ -61,16 +60,19 @@ export class IntervalReportModal extends Modal {
     // Default query for current month
     this.queryText = [
       `WHERE date BETWEEN "${this.startDate}" AND "${this.endDate}"`,
-      'SHOW project, date, hours, rate, invoiced',
+      'SHOW date, hours, project',
       'VIEW table',
       'SIZE normal'
     ].join('\n');
 
     this.availableTemplates = [];
 
+    // Initialize with default template from settings if available
+    this.selectedTemplate = plugin.settings.defaultReportTemplate || undefined;
+
     // Initialize services
     this.queryExecutor = new QueryExecutor(plugin);
-    this.queryInterpreter = new QueryInterpreter();
+    this.queryInterpreter = new QueryInterpreter(plugin);
     this.tableFactory = new TableFactory(plugin);
     this.reportGenerator = new ReportGenerator(plugin);
   }
@@ -100,7 +102,7 @@ export class IntervalReportModal extends Modal {
   private async loadAvailableData(): Promise<void> {
     // Load available templates
     const templates = await this.reportGenerator.getAvailableTemplates();
-    this.availableTemplates = templates.map(t => t.name || t.path);
+    this.availableTemplates = templates.map(t => t.path);
   }
 
   private async renderModalContent(): Promise<void> {
@@ -373,12 +375,16 @@ export class IntervalReportModal extends Modal {
       .addDropdown(dropdown => {
         this.templateDropdown = dropdown;
 
-        dropdown.addOption('', 'Default Template');
+        // Only add "Default Template" option if no default is set in settings
+        if (!this.plugin.settings.defaultReportTemplate) {
+          dropdown.addOption('', 'Default Template');
+        }
 
         this.availableTemplates.forEach(template => {
           dropdown.addOption(template, template);
         });
 
+        // Set the value to what's currently selected (from settings or previously changed)
         dropdown.setValue(this.selectedTemplate || '');
 
         dropdown.onChange((value) => {
@@ -459,17 +465,53 @@ export class IntervalReportModal extends Modal {
 
   private parseQuery(): TimesheetQuery {
     try {
-      return this.queryInterpreter.parseAndInterpret(this.queryText);
+      // Ensure query has a WHERE clause with the current date range
+      const queryWithDateFilter = this.ensureDateFilter(this.queryText);
+      return this.queryInterpreter.parseAndInterpret(queryWithDateFilter);
     } catch (error) {
       // Fallback to basic query if parsing fails
       const fallbackQuery = [
-        `WHERE date BETWEEN "${this.startDate}" AND "${this.endDate}"`,
+        // `WHERE date BETWEEN "${this.startDate}" AND "${this.endDate}"`,
         'SHOW project, date, hours, invoiced',
         'VIEW table'
       ].join('\n');
 
       return this.queryInterpreter.parseAndInterpret(fallbackQuery);
     }
+  }
+
+  /**
+   * Ensure query has a WHERE clause with date filter matching the selected interval
+   */
+  private ensureDateFilter(queryText: string): string {
+    const lines = queryText.split('\n');
+
+    // Check if there's already a WHERE clause with a date filter
+    const hasDateFilter = lines.some(line => {
+      const trimmed = line.trim().toUpperCase();
+      return trimmed.startsWith('WHERE') &&
+        (trimmed.includes('DATE') || trimmed.includes('BETWEEN'));
+    });
+
+    // If there's already a date filter in WHERE clause, don't modify it
+    // (user may have customized it)
+    if (hasDateFilter) {
+      return queryText;
+    }
+
+    // Check if there's a WHERE clause without date filter
+    const whereIndex = lines.findIndex(line => line.trim().toUpperCase().startsWith('WHERE'));
+
+    if (whereIndex !== -1) {
+      // WHERE clause exists but no date filter - add date filter with AND
+      const whereLine = lines[whereIndex].trim();
+      lines[whereIndex] = `${whereLine} AND date BETWEEN "${this.startDate}" AND "${this.endDate}"`;
+    } else {
+      // No WHERE clause - add one at the beginning
+      lines.unshift(`WHERE date BETWEEN "${this.startDate}" AND "${this.endDate}"`);
+    }
+
+    return lines.join('\n');
   }
 
   private addStatRow(container: HTMLElement, label: string, value: string): void {

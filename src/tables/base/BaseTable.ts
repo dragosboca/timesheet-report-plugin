@@ -27,7 +27,7 @@ export abstract class BaseTable<T = TableRow> implements ITableRenderer {
     this.plugin = plugin;
     this.data = data;
     this.options = options;
-    this.formatter = new Formatter(plugin.settings.currencySymbol || '€');
+    this.formatter = new Formatter(plugin.settings.currencySymbol || '€', plugin.settings.dateFormat || 'DD/MM/YYYY');
 
     // Use columns from options or get defaults
     this.columns = options.columns || this.getDefaultColumns();

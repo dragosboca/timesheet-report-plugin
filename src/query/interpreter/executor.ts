@@ -92,7 +92,10 @@ export class QueryExecutor {
       }
     }
 
-    if (query.period) {
+    // Only apply period filters if no WHERE clause with date/year/month is specified
+    const hasWhereTimeFilter = query.where && (query.where.year || query.where.month || query.where.dateRange);
+
+    if (query.period && !hasWhereTimeFilter) {
       const now = new Date();
       const currentYear = now.getFullYear();
 

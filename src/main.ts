@@ -83,10 +83,23 @@ export default class TimesheetReportPlugin extends Plugin {
     const loadedData = await this.loadData();
     this.settings = Object.assign({}, DEFAULT_SETTINGS, loadedData);
 
+    let needsSave = false;
+
     // Ensure hoursPerWorkday exists, add it if not
     if (this.settings.hoursPerWorkday === undefined) {
       console.log('Setting default hoursPerWorkday');
       this.settings.hoursPerWorkday = 8;
+      needsSave = true;
+    }
+
+    // Ensure dateFormat exists, add it if not
+    if (this.settings.dateFormat === undefined) {
+      console.log('Setting default dateFormat');
+      this.settings.dateFormat = 'DD/MM/YYYY';
+      needsSave = true;
+    }
+
+    if (needsSave) {
       await this.saveSettings();
     }
 

@@ -26,9 +26,10 @@ import {
   ForecastClauseNode,
 
 } from '../ast';
-import { columnMapper } from '../column-mapper';
+import { ColumnMapper } from '../column-mapper';
 import { TableColumn } from '../../tables/base/TableConfig';
 import { QueryParser } from '../parser';
+import TimesheetReportPlugin from '../../main';
 
 export interface TimesheetQuery {
   where?: {
@@ -87,6 +88,13 @@ export interface TimesheetQuery {
 export class QueryInterpreter {
   private query: TimesheetQuery = {};
   private parser: QueryParser = new QueryParser();
+  private columnMapper: ColumnMapper;
+  private plugin?: TimesheetReportPlugin;
+
+  constructor(plugin?: TimesheetReportPlugin) {
+    this.plugin = plugin;
+    this.columnMapper = new ColumnMapper(plugin);
+  }
 
   /**
    * Parse and interpret a query string
@@ -102,7 +110,9 @@ export class QueryInterpreter {
 
     // Set defaults
     this.query.view = this.query.view || 'summary';
-    this.query.period = this.query.period || 'current-year';
+    // Only default to 'current-year' if no WHERE clause with time filters is specified
+    const hasWhereTimeFilter = this.query.where && (this.query.where.year || this.query.where.month || this.query.where.dateRange);
+    this.query.period = this.query.period || (hasWhereTimeFilter ? 'all-time' : 'current-year');
     this.query.size = this.query.size || 'normal';
 
     return this.query;
@@ -172,7 +182,7 @@ export class QueryInterpreter {
 
     // Generate table columns from the SHOW clause
     try {
-      this.query.columns = columnMapper.mapShowClauseToColumns(node);
+      this.query.columns = this.columnMapper.mapShowClauseToColumns(node);
     } catch (error) {
       console.warn('Error mapping SHOW clause to columns:', error);
       // Fallback to default columns if mapping fails

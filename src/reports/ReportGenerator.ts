@@ -6,6 +6,7 @@ import { TableOptions } from '../tables/base/TableConfig';
 import { ReportSaver } from './ReportSaver';
 import { MonthData } from '../types';
 import { QueryExecutor, TimesheetQuery } from '../query';
+import { DateUtils } from '../utils/date-utils';
 
 export class ReportGenerator {
   private plugin: TimesheetReportPlugin;
@@ -49,8 +50,8 @@ export class ReportGenerator {
       // Generate report content
       let content = '';
 
-      // Use template if specified
-      if (templatePath) {
+      // Use template if specified (modal selection)
+      if (templatePath && templatePath.trim().length > 0) {
         const templateContent = await this.templateManager.getTemplateContent(templatePath);
         if (templateContent) {
           // Generate table content
@@ -76,7 +77,28 @@ export class ReportGenerator {
           throw new Error('Template content could not be loaded');
         }
       } else {
-        content = this.generateIntervalReportContent(data, query, reportName, startDate, endDate);
+        // No template selected - use sample template
+        const templateContent = await this.templateManager.getSampleTemplate();
+
+        // Generate table content
+        const tableOptions: TableOptions = {
+          format: 'markdown',
+          showTotal: true,
+          columns: query.columns
+        };
+
+        const table = this.tableFactory.createQueryTable(data.entries as unknown as Record<string, unknown>[], tableOptions);
+        const tableContent = table.render({ format: 'markdown' });
+
+        // Replace template placeholders with actual values
+        content = this.templateManager.replaceIntervalTemplateValues(
+          templateContent,
+          tableContent,
+          data,
+          reportName,
+          startDate,
+          endDate
+        );
       }
 
       // Save report
@@ -105,7 +127,7 @@ export class ReportGenerator {
     lines.push(`# ${reportName}`);
     lines.push('');
     lines.push(`**Period:** ${startDate} to ${endDate}`);
-    lines.push(`**Generated:** ${new Date().toLocaleDateString()}`);
+    lines.push(`**Generated:** ${DateUtils.formatDate(new Date(), this.plugin.settings.dateFormat)}`);
     lines.push('');
 
     // Summary section

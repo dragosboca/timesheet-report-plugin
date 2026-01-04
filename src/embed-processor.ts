@@ -19,7 +19,7 @@ export class EmbedProcessor {
     this.queryExecutor = new QueryExecutor(plugin);
     this.chartFactory = new ChartFactory(plugin);
     this.tableFactory = new TableFactory(plugin);
-    this.formatter = new Formatter(plugin.settings.currencySymbol || '€');
+    this.formatter = new Formatter(plugin.settings.currencySymbol || '€', plugin.settings.dateFormat || 'DD/MM/YYYY');
   }
 
   registerProcessor() {
@@ -47,7 +47,7 @@ export class EmbedProcessor {
 
   private parseQuery(source: string): TimesheetQuery {
     const ast = parseQuery(source);
-    const interpreter = new QueryInterpreter();
+    const interpreter = new QueryInterpreter(this.plugin);
     const query = interpreter.interpret(ast);
     return query;
   }
