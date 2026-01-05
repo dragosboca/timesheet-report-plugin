@@ -75,6 +75,15 @@ export default class TimesheetReportPlugin extends Plugin {
       },
     });
 
+    // Add command to export to Kimai
+    this.addCommand({
+      id: 'export-to-kimai',
+      name: 'Export to Kimai',
+      callback: () => {
+        this.showKimaiExportModal();
+      },
+    });
+
     // Add settings tab
     this.addSettingTab(new TimesheetReportSettingTab(this.app, this));
   }
@@ -144,5 +153,13 @@ export default class TimesheetReportPlugin extends Plugin {
   async showReportGeneratorModal(): Promise<void> {
     const { IntervalReportModal } = await import('./reports');
     new IntervalReportModal(this).open();
+  }
+
+  /**
+   * Show modal for exporting to Kimai
+   */
+  async showKimaiExportModal(): Promise<void> {
+    const { KimaiExportModal } = await import('./modals/KimaiExportModal');
+    new KimaiExportModal(this.app, this).open();
   }
 }

@@ -85,10 +85,16 @@ export class QueryExecutor {
       options.projectFilter = query.where.project;
 
       if (query.where.dateRange) {
-        options.dateRange = {
-          start: new Date(query.where.dateRange.start),
-          end: new Date(query.where.dateRange.end)
-        };
+        // parseDate returns UTC dates at midnight for consistent date comparisons
+        const startDate = DateUtils.parseDate(query.where.dateRange.start);
+        const endDate = DateUtils.parseDate(query.where.dateRange.end);
+
+        if (startDate && endDate) {
+          options.dateRange = {
+            start: startDate,
+            end: endDate
+          };
+        }
       }
     }
 
@@ -172,8 +178,9 @@ export class QueryExecutor {
     }>();
 
     for (const entry of entries) {
-      const year = entry.date.getFullYear();
-      const month = entry.date.getMonth() + 1;
+      // Use UTC methods since entry.date is a UTC date
+      const year = entry.date.getUTCFullYear();
+      const month = entry.date.getUTCMonth() + 1;
       const key = `${year}-${month.toString().padStart(2, '0')}`;
 
       if (!monthlyMap.has(key)) {
@@ -288,8 +295,9 @@ export class QueryExecutor {
     if (entries.length > 0) {
       const monthsWithData = new Set<string>();
       for (const entry of entries) {
-        const year = entry.date.getFullYear();
-        const month = entry.date.getMonth() + 1;
+        // Use UTC methods since entry.date is a UTC date
+        const year = entry.date.getUTCFullYear();
+        const month = entry.date.getUTCMonth() + 1;
         const key = `${year}-${month.toString().padStart(2, '0')}`;
         monthsWithData.add(key);
       }
@@ -332,8 +340,9 @@ export class QueryExecutor {
   }
 
   private generateYearSummary(entries: TimeEntry[]): SummaryData {
-    const currentYear = new Date().getFullYear();
-    const yearEntries = entries.filter(entry => entry.date.getFullYear() === currentYear);
+    // Use UTC methods for consistency
+    const currentYear = new Date().getUTCFullYear();
+    const yearEntries = entries.filter(entry => entry.date.getUTCFullYear() === currentYear);
     return this.generateSummary(yearEntries, { period: 'current-year' });
   }
 

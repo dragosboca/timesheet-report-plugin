@@ -255,7 +255,8 @@ describe('QueryInterpreter', () => {
         columns: expect.any(Array),
         view: 'chart',
         chartType: 'budget',
-        period: 'current-year',
+        // When WHERE clause has year/month filters, period defaults to 'all-time'
+        period: 'all-time',
         size: 'normal'
       });
     });

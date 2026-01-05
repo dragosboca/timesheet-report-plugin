@@ -15,7 +15,6 @@ import {
   IdentifierNode,
   ListNode,
   DateRangeNode,
-  ASTVisitor,
   RetainerClauseNode,
   ServiceClauseNode,
   RolloverClauseNode,
@@ -331,11 +330,12 @@ export class QueryInterpreter {
     const fieldName = result.left;
     const operator = result.operator;
     const value = result.right;
+    const yearValue = typeof value === 'number' ? value : parseFloat(value);
+    const monthValue = typeof value === 'number' ? value : parseFloat(value);
 
     switch (fieldName.toLowerCase()) {
       case 'year':
         // Handle both number and string representations
-        const yearValue = typeof value === 'number' ? value : parseFloat(value);
         if (!isNaN(yearValue) && ['=', '!=', '>', '<', '>=', '<='].includes(operator)) {
           // For simplicity, all numeric comparisons are treated as equality for now
           this.query.where.year = yearValue;
@@ -349,7 +349,6 @@ export class QueryInterpreter {
 
       case 'month':
         // Handle both number and string representations
-        const monthValue = typeof value === 'number' ? value : parseFloat(value);
         if (!isNaN(monthValue) && ['=', '!=', '>', '<', '>=', '<='].includes(operator)) {
           // For simplicity, all numeric comparisons are treated as equality for now
           this.query.where.month = monthValue;

@@ -349,67 +349,135 @@ ${this.getProjectSpecificSummary()}
 
   /**
    * Master registry of all available placeholders with their value functions
+   * @param context - The placeholder context containing dynamic values for replacement
+   * @returns A map of placeholder names to objects containing their value function and description
    */
-  private getAllPlaceholders(context: PlaceholderContext): Map<string, () => string> {
+  private getAllPlaceholders(context: PlaceholderContext): Map<string, { getValue: () => string; description: string }> {
     const project = this.plugin.settings.project;
     const currencySymbol = this.plugin.settings.currencySymbol || '$';
     const now = new Date();
 
     return new Map([
       // Basic placeholders
-      ['{{TABLE_PLACEHOLDER}}', () => context.table || ''],
-      ['{{REPORT_NAME}}', () => context.reportName || ''],
+      ['{{TABLE_PLACEHOLDER}}', {
+        getValue: () => context.table || '',
+        description: 'Where the timesheet table will be inserted'
+      }],
+      ['{{REPORT_NAME}}', {
+        getValue: () => context.reportName || '',
+        description: 'Name of the report'
+      }],
 
       // Date/time placeholders
-      ['{{GENERATION_DATE}}', () => DateUtils.formatDate(now, this.plugin.settings.dateFormat)],
-      ['{{CURRENT_DATE}}', () => DateUtils.formatDate(now, this.plugin.settings.dateFormat)],
-      ['{{CURRENT_YEAR}}', () => now.getFullYear().toString()],
-      ['{{CURRENT_MONTH}}', () => (now.getMonth() + 1).toString()],
-      ['{{START_DATE}}', () => context.startDate || ''],
-      ['{{END_DATE}}', () => context.endDate || ''],
-      ['{{MONTH_YEAR}}', () => context.monthYear || ''],
-      ['{{REPORT_PERIOD}}', () => context.reportPeriod || ''],
+      ['{{GENERATION_DATE}}', {
+        getValue: () => DateUtils.formatDate(now, this.plugin.settings.dateFormat),
+        description: 'Date the report was generated'
+      }],
+      ['{{CURRENT_DATE}}', {
+        getValue: () => DateUtils.formatDate(now, this.plugin.settings.dateFormat),
+        description: 'Current date in YYYY-MM-DD format'
+      }],
+      ['{{CURRENT_YEAR}}', {
+        getValue: () => now.getFullYear().toString(),
+        description: 'Current year'
+      }],
+      ['{{CURRENT_MONTH}}', {
+        getValue: () => (now.getMonth() + 1).toString(),
+        description: 'Current month number'
+      }],
+      ['{{START_DATE}}', {
+        getValue: () => context.startDate || '',
+        description: 'Start date of the interval'
+      }],
+      ['{{END_DATE}}', {
+        getValue: () => context.endDate || '',
+        description: 'End date of the interval'
+      }],
+      ['{{MONTH_YEAR}}', {
+        getValue: () => context.monthYear || '',
+        description: 'Month and year of the report (e.g., January 2024)'
+      }],
+      ['{{REPORT_PERIOD}}', {
+        getValue: () => context.reportPeriod || '',
+        description: 'Report period (month/year or date range)'
+      }],
 
       // Project information
-      ['{{PROJECT_NAME}}', () => project?.name || 'Unknown Project'],
-      ['{{PROJECT_TYPE}}', () => this.getProjectTypeDisplay()],
-      ['{{CURRENCY}}', () => currencySymbol],
+      ['{{PROJECT_NAME}}', {
+        getValue: () => project?.name || 'Unknown Project',
+        description: 'Name of the project from settings'
+      }],
+      ['{{PROJECT_TYPE}}', {
+        getValue: () => this.getProjectTypeDisplay(),
+        description: 'Type of project (e.g., Hourly, Fixed Hours)'
+      }],
+      ['{{CURRENCY}}', {
+        getValue: () => currencySymbol,
+        description: 'Currency symbol from settings'
+      }],
 
       // Hours and metrics
-      ['{{TOTAL_HOURS}}', () => this.formatNumber(context.totalHours || 0)],
-      ['{{MONTH_HOURS}}', () => this.formatNumber(context.totalHours || 0)], // Alias
-      ['{{ENTRY_COUNT}}', () => (context.entryCount || 0).toString()],
-      ['{{UTILIZATION}}', () => `${Math.round((context.utilization || 0) * 100)}%`],
+      ['{{TOTAL_HOURS}}', {
+        getValue: () => this.formatNumber(context.totalHours || 0),
+        description: 'Total hours worked'
+      }],
+      ['{{MONTH_HOURS}}', {
+        getValue: () => this.formatNumber(context.totalHours || 0),
+        description: 'Total hours worked (alias)'
+      }],
+      ['{{ENTRY_COUNT}}', {
+        getValue: () => (context.entryCount || 0).toString(),
+        description: 'Number of timesheet entries'
+      }],
+      ['{{UTILIZATION}}', {
+        getValue: () => `${Math.round((context.utilization || 0) * 100)}%`,
+        description: 'Utilization percentage'
+      }],
 
       // Budget information
-      ['{{BUDGET_HOURS}}', () => {
-        if (project?.budgetHours && typeof project.budgetHours === 'number') {
-          return this.formatNumber(project.budgetHours);
-        }
-        return 'N/A';
+      ['{{BUDGET_HOURS}}', {
+        getValue: () => {
+          if (project?.budgetHours && typeof project.budgetHours === 'number') {
+            return this.formatNumber(project.budgetHours);
+          }
+          return 'N/A';
+        },
+        description: 'Total budget hours (if applicable)'
       }],
-      ['{{REMAINING_HOURS}}', () => {
-        if (project?.budgetHours && typeof project.budgetHours === 'number') {
-          const remainingHours = project.budgetHours - (context.totalHours || 0);
-          return this.formatNumber(remainingHours);
-        }
-        return 'N/A';
+      ['{{REMAINING_HOURS}}', {
+        getValue: () => {
+          if (project?.budgetHours && typeof project.budgetHours === 'number') {
+            const remainingHours = project.budgetHours - (context.totalHours || 0);
+            return this.formatNumber(remainingHours);
+          }
+          return 'N/A';
+        },
+        description: 'Remaining budget hours (if applicable)'
       }],
 
       // Financial information
-      ['{{TOTAL_INVOICED}}', () => `${currencySymbol}${this.formatNumber(context.totalInvoiced || 0)}`],
-      ['{{TOTAL_REVENUE}}', () => `${currencySymbol}${this.formatNumber(context.totalInvoiced || 0)}`],
-      ['{{TOTAL_VALUE}}', () => {
-        // For interval reports, use totalInvoiced
-        if (context.totalInvoiced !== undefined) {
-          return `${currencySymbol}${this.formatNumber(context.totalInvoiced)}`;
-        }
-        // For monthly reports, calculate from rate and hours
-        if (project?.defaultRate && typeof project.defaultRate === 'number' && context.totalHours) {
-          const totalValue = context.totalHours * project.defaultRate;
-          return `${currencySymbol}${this.formatNumber(totalValue)}`;
-        }
-        return 'N/A';
+      ['{{TOTAL_INVOICED}}', {
+        getValue: () => `${currencySymbol}${this.formatNumber(context.totalInvoiced || 0)}`,
+        description: 'Total invoiced amount with currency'
+      }],
+      ['{{TOTAL_REVENUE}}', {
+        getValue: () => `${currencySymbol}${this.formatNumber(context.totalInvoiced || 0)}`,
+        description: 'Total revenue (alias for invoiced)'
+      }],
+      ['{{TOTAL_VALUE}}', {
+        getValue: () => {
+          // For interval reports, use totalInvoiced
+          if (context.totalInvoiced !== undefined) {
+            return `${currencySymbol}${this.formatNumber(context.totalInvoiced)}`;
+          }
+          // For monthly reports, calculate from rate and hours
+          if (project?.defaultRate && typeof project.defaultRate === 'number' && context.totalHours) {
+            const totalValue = context.totalHours * project.defaultRate;
+            return `${currencySymbol}${this.formatNumber(totalValue)}`;
+          }
+          return 'N/A';
+        },
+        description: 'Total monetary value'
       }],
     ]);
   }
@@ -422,9 +490,9 @@ ${this.getProjectSpecificSummary()}
     const subset = new Map<string, () => string>();
 
     allowedPlaceholders.forEach(placeholder => {
-      const value = allPlaceholders.get(placeholder);
-      if (value) {
-        subset.set(placeholder, value);
+      const item = allPlaceholders.get(placeholder);
+      if (item) {
+        subset.set(placeholder, item.getValue);
       }
     });
 
@@ -597,29 +665,13 @@ During the period from **{{START_DATE}}** to **{{END_DATE}}**, a total of **{{TO
    * Get list of all available placeholder variables
    */
   getAvailablePlaceholders(): Array<{ name: string; description: string }> {
-    return [
-      { name: '{{PROJECT_NAME}}', description: 'Name of the project from settings' },
-      { name: '{{PROJECT_TYPE}}', description: 'Type of project (e.g., Hourly, Fixed Hours)' },
-      { name: '{{MONTH_YEAR}}', description: 'Month and year of the report (e.g., January 2024)' },
-      { name: '{{REPORT_PERIOD}}', description: 'Report period (month/year or date range)' },
-      { name: '{{REPORT_NAME}}', description: 'Name of the report' },
-      { name: '{{START_DATE}}', description: 'Start date of the interval' },
-      { name: '{{END_DATE}}', description: 'End date of the interval' },
-      { name: '{{TOTAL_HOURS}}', description: 'Total hours worked' },
-      { name: '{{MONTH_HOURS}}', description: 'Total hours worked (alias)' },
-      { name: '{{ENTRY_COUNT}}', description: 'Number of timesheet entries' },
-      { name: '{{UTILIZATION}}', description: 'Utilization percentage' },
-      { name: '{{TOTAL_INVOICED}}', description: 'Total invoiced amount with currency' },
-      { name: '{{TOTAL_REVENUE}}', description: 'Total revenue (alias for invoiced)' },
-      { name: '{{TOTAL_VALUE}}', description: 'Total monetary value' },
-      { name: '{{BUDGET_HOURS}}', description: 'Total budget hours (if applicable)' },
-      { name: '{{REMAINING_HOURS}}', description: 'Remaining budget hours (if applicable)' },
-      { name: '{{CURRENCY}}', description: 'Currency symbol from settings' },
-      { name: '{{GENERATION_DATE}}', description: 'Date the report was generated' },
-      { name: '{{CURRENT_YEAR}}', description: 'Current year' },
-      { name: '{{CURRENT_MONTH}}', description: 'Current month number' },
-      { name: '{{CURRENT_DATE}}', description: 'Current date in YYYY-MM-DD format' },
-      { name: '{{TABLE_PLACEHOLDER}}', description: 'Where the timesheet table will be inserted' }
-    ];
+    // Get all placeholders with an empty context
+    const allPlaceholders = this.getAllPlaceholders({});
+
+    // Convert to array format with name and description
+    return Array.from(allPlaceholders.entries()).map(([name, item]) => ({
+      name,
+      description: item.description
+    }));
   }
 }
