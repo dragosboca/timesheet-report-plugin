@@ -1,14 +1,53 @@
 import { DateUtils } from '../src/utils/date-utils';
 
 describe('DateUtils', () => {
+  describe('UTC date handling', () => {
+    it('should create UTC dates correctly', () => {
+      const date = DateUtils.createUTCDate(2024, 3, 15);
+      expect(date.getUTCFullYear()).toBe(2024);
+      expect(date.getUTCMonth()).toBe(2); // March is month 2 (0-indexed)
+      expect(date.getUTCDate()).toBe(15);
+    });
+
+    it('should parse date strings to UTC', () => {
+      const date = DateUtils.parseToUTC('2024-03-15');
+      expect(date).not.toBeNull();
+      expect(date!.getUTCFullYear()).toBe(2024);
+      expect(date!.getUTCMonth()).toBe(2);
+      expect(date!.getUTCDate()).toBe(15);
+    });
+
+    it('should convert UTC date to local components', () => {
+      const utcDate = DateUtils.createUTCDate(2024, 3, 15);
+      const local = DateUtils.utcToLocal(utcDate);
+      expect(local.year).toBe(2024);
+      expect(local.month).toBe(3);
+      expect(local.day).toBe(15);
+    });
+
+    it('should handle date range comparisons consistently', () => {
+      const start = DateUtils.parseDate('2024-01-01');
+      const end = DateUtils.parseDate('2024-01-31');
+      const testDate = DateUtils.parseDate('2024-01-01');
+
+      expect(start).not.toBeNull();
+      expect(end).not.toBeNull();
+      expect(testDate).not.toBeNull();
+
+      // First day should be included in range
+      expect(testDate!.getTime()).toBeGreaterThanOrEqual(start!.getTime());
+      expect(testDate!.getTime()).toBeLessThanOrEqual(end!.getTime());
+    });
+  });
+
   describe('extractDateFromFilename', () => {
     describe('ISO format (YYYY-MM-DD)', () => {
-      it('should extract date from standard ISO format', () => {
+      it('should extract date from standard ISO format as UTC', () => {
         const date = DateUtils.extractDateFromFilename('2024-03-15.md');
         expect(date).not.toBeNull();
-        expect(date!.getFullYear()).toBe(2024);
-        expect(date!.getMonth()).toBe(2); // March is month 2 (0-indexed)
-        expect(date!.getDate()).toBe(15);
+        expect(date!.getUTCFullYear()).toBe(2024);
+        expect(date!.getUTCMonth()).toBe(2); // March is month 2 (0-indexed)
+        expect(date!.getUTCDate()).toBe(15);
       });
 
       it('should extract date from ISO format with prefix', () => {
@@ -314,22 +353,25 @@ describe('DateUtils', () => {
 
   describe('isWeekend', () => {
     it('should identify Saturday as weekend', () => {
-      const saturday = new Date(2024, 2, 16); // March 16, 2024 is a Saturday
+      // Use UTC dates since isWeekend expects UTC
+      const saturday = DateUtils.createUTCDate(2024, 3, 16); // March 16, 2024 is a Saturday
       expect(DateUtils.isWeekend(saturday)).toBe(true);
     });
 
     it('should identify Sunday as weekend', () => {
-      const sunday = new Date(2024, 2, 17); // March 17, 2024 is a Sunday
+      // Use UTC dates since isWeekend expects UTC
+      const sunday = DateUtils.createUTCDate(2024, 3, 17); // March 17, 2024 is a Sunday
       expect(DateUtils.isWeekend(sunday)).toBe(true);
     });
 
     it('should identify weekdays as not weekend', () => {
+      // Use UTC dates since isWeekend expects UTC
       const weekdays = [
-        new Date(2024, 2, 11), // Monday
-        new Date(2024, 2, 12), // Tuesday
-        new Date(2024, 2, 13), // Wednesday
-        new Date(2024, 2, 14), // Thursday
-        new Date(2024, 2, 15)  // Friday
+        DateUtils.createUTCDate(2024, 3, 11), // Monday
+        DateUtils.createUTCDate(2024, 3, 12), // Tuesday
+        DateUtils.createUTCDate(2024, 3, 13), // Wednesday
+        DateUtils.createUTCDate(2024, 3, 14), // Thursday
+        DateUtils.createUTCDate(2024, 3, 15)  // Friday
       ];
 
       weekdays.forEach(day => {

@@ -7,6 +7,42 @@ export class DateUtils {
   ];
 
   /**
+   * Create a UTC date from local date components (year, month, day)
+   * This ensures all dates are stored internally as UTC midnight
+   */
+  static createUTCDate(year: number, month: number, day: number): Date {
+    return new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+  }
+
+  /**
+   * Parse a date string and return a UTC date at midnight
+   * Input is assumed to be in local timezone
+   */
+  static parseToUTC(dateString: string): Date | null {
+    const localDate = this.parseDate(dateString);
+    if (!localDate) return null;
+
+    // Convert local date components to UTC
+    return this.createUTCDate(
+      localDate.getFullYear(),
+      localDate.getMonth() + 1,
+      localDate.getDate()
+    );
+  }
+
+  /**
+   * Convert UTC date to local date components for display
+   * Returns the date in local timezone
+   */
+  static utcToLocal(utcDate: Date): { year: number; month: number; day: number } {
+    return {
+      year: utcDate.getUTCFullYear(),
+      month: utcDate.getUTCMonth() + 1,
+      day: utcDate.getUTCDate()
+    };
+  }
+
+  /**
    * Extract date from file using multiple strategies
    */
   static async extractDateFromFile(file: TFile): Promise<Date | null> {
@@ -45,6 +81,7 @@ export class DateUtils {
 
   /**
    * Extract date from filename using various patterns
+   * Returns a UTC date at midnight
    */
   static extractDateFromFilename(filename: string): Date | null {
     // Remove extension
@@ -58,7 +95,7 @@ export class DateUtils {
       const day = parseInt(isoMatch[3]);
 
       if (this.isValidDate(year, month, day)) {
-        return new Date(year, month - 1, day);
+        return this.createUTCDate(year, month, day);
       }
     }
 
@@ -70,7 +107,7 @@ export class DateUtils {
       const year = parseInt(ddmmyyyyMatch[3]);
 
       if (this.isValidDate(year, month, day)) {
-        return new Date(year, month - 1, day);
+        return this.createUTCDate(year, month, day);
       }
     }
 
@@ -82,7 +119,7 @@ export class DateUtils {
       const year = parseInt(mmddyyyyMatch[3]);
 
       if (this.isValidDate(year, month, day)) {
-        return new Date(year, month - 1, day);
+        return this.createUTCDate(year, month, day);
       }
     }
 
@@ -97,7 +134,7 @@ export class DateUtils {
       const month = this.MONTH_NAMES.indexOf(monthName) + 1;
 
       if (this.isValidDate(year, month, day)) {
-        return new Date(year, month - 1, day);
+        return this.createUTCDate(year, month, day);
       }
     }
 
@@ -106,6 +143,7 @@ export class DateUtils {
 
   /**
    * Extract date from file path
+   * Returns a UTC date at midnight
    */
   static extractDateFromPath(path: string): Date | null {
     // Try to extract from path structure like "2024/01/15-daily-note.md"
@@ -116,7 +154,7 @@ export class DateUtils {
       const day = parseInt(pathMatch[3]);
 
       if (this.isValidDate(year, month, day)) {
-        return new Date(year, month - 1, day);
+        return this.createUTCDate(year, month, day);
       }
     }
 
@@ -139,20 +177,21 @@ export class DateUtils {
 
   /**
    * Get working days in a month (excluding weekends)
+   * Uses UTC dates for consistency
    */
   static getWorkingDaysInMonth(year: number, month: number): number {
-    const startDate = new Date(year, month - 1, 1);
-    const endDate = new Date(year, month, 0); // Last day of the month
+    const startDate = new Date(Date.UTC(year, month - 1, 1));
+    const endDate = new Date(Date.UTC(year, month, 0)); // Last day of the month
 
     let workingDays = 0;
     const currentDate = new Date(startDate);
 
     while (currentDate <= endDate) {
-      const dayOfWeek = currentDate.getDay();
+      const dayOfWeek = currentDate.getUTCDay();
       if (dayOfWeek !== 0 && dayOfWeek !== 6) { // Not Sunday (0) or Saturday (6)
         workingDays++;
       }
-      currentDate.setDate(currentDate.getDate() + 1);
+      currentDate.setUTCDate(currentDate.getUTCDate() + 1);
     }
 
     // Debug logging if enabled globally (we don't have direct access to plugin settings here)
@@ -176,11 +215,12 @@ export class DateUtils {
 
   /**
    * Format date for display
+   * Assumes input is a UTC date and formats using UTC components
    */
   static formatDate(date: Date, format?: 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD'): string {
-    const day = date.getDate().toString().padStart(2, '0');
-    const month = (date.getMonth() + 1).toString().padStart(2, '0');
-    const year = date.getFullYear();
+    const day = date.getUTCDate().toString().padStart(2, '0');
+    const month = (date.getUTCMonth() + 1).toString().padStart(2, '0');
+    const year = date.getUTCFullYear();
 
     // Default to DD/MM/YYYY if no format specified
     const dateFormat = format || 'DD/MM/YYYY';
@@ -210,23 +250,19 @@ export class DateUtils {
 
   /**
    * Check if a date is a weekend
+   * Assumes input is a UTC date
    */
   static isWeekend(date: Date): boolean {
-    const dayOfWeek = date.getDay();
+    const dayOfWeek = date.getUTCDay();
     return dayOfWeek === 0 || dayOfWeek === 6; // Sunday or Saturday
   }
 
   /**
    * Parse date string in various formats
+   * Returns a UTC date at midnight
    */
   static parseDate(dateString: string): Date | null {
     if (!dateString) return null;
-
-    // Try ISO format first
-    const isoDate = new Date(dateString);
-    if (!isNaN(isoDate.getTime())) {
-      return isoDate;
-    }
 
     // Try other common formats
     const formats = [
@@ -255,7 +291,7 @@ export class DateUtils {
         }
 
         if (this.isValidDate(year, month, day)) {
-          return new Date(year, month - 1, day);
+          return this.createUTCDate(year, month, day);
         }
       }
     }
@@ -265,9 +301,13 @@ export class DateUtils {
 
   /**
    * Format date as ISO string (YYYY-MM-DD)
+   * Assumes input is a UTC date
    */
   static formatDateISO(date: Date): string {
-    return date.toISOString().split('T')[0];
+    const year = date.getUTCFullYear();
+    const month = (date.getUTCMonth() + 1).toString().padStart(2, '0');
+    const day = date.getUTCDate().toString().padStart(2, '0');
+    return `${year}-${month}-${day}`;
   }
 
   /**

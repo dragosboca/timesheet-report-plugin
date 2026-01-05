@@ -319,11 +319,13 @@ export class VaultTimesheetDataSource implements TimesheetDataSource {
     let filtered = entries;
 
     if (options.year !== undefined) {
-      filtered = filtered.filter(entry => entry.date.getFullYear() === options.year);
+      // Use UTC methods since entry.date is a UTC date
+      filtered = filtered.filter(entry => entry.date.getUTCFullYear() === options.year);
     }
 
     if (options.month !== undefined) {
-      filtered = filtered.filter(entry => entry.date.getMonth() === (options.month! - 1));
+      // Use UTC methods since entry.date is a UTC date
+      filtered = filtered.filter(entry => entry.date.getUTCMonth() === (options.month! - 1));
     }
 
     if (options.projectFilter) {
@@ -333,6 +335,7 @@ export class VaultTimesheetDataSource implements TimesheetDataSource {
     }
 
     if (options.dateRange) {
+      // Date range comparison works correctly since both sides are UTC dates
       filtered = filtered.filter(entry =>
         entry.date >= options.dateRange!.start && entry.date <= options.dateRange!.end
       );

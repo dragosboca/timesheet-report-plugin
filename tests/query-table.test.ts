@@ -161,7 +161,8 @@ describe('QueryTable', () => {
 
     it('should format date fields', () => {
       const formatter = (table as any).determineFormatter('date');
-      const testDate = new Date(2024, 2, 15);
+      // Use UTC date since formatDate expects UTC dates
+      const testDate = new Date(Date.UTC(2024, 2, 15));
 
       expect(formatter).toBeDefined();
       const result = formatter!(testDate);

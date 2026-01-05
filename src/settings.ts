@@ -27,6 +27,14 @@ export interface TimesheetReportSettings {
     deadline?: string;           // Optional project deadline
     defaultRate?: number;        // Default hourly rate for this project
   };
+  kimai?: {
+    enabled: boolean;            // Enable Kimai integration
+    baseUrl: string;             // Kimai instance URL
+    apiToken: string;            // API authentication token
+    defaultProjectId?: number;   // Default Kimai project ID
+    defaultActivityId?: number;  // Default Kimai activity ID
+    validateSSL: boolean;        // Validate SSL certificates
+  };
 }
 
 export const DEFAULT_SETTINGS: TimesheetReportSettings = {
@@ -50,6 +58,12 @@ export const DEFAULT_SETTINGS: TimesheetReportSettings = {
   project: {
     name: "Untitled Project",
     type: "hourly",
+  },
+  kimai: {
+    enabled: false,
+    baseUrl: '',
+    apiToken: '',
+    validateSSL: true,
   }
 };
 
@@ -355,76 +369,266 @@ export class TimesheetReportSettingTab extends PluginSettingTab {
           .setName('Theme Integration Active')
           .setDesc('Chart colors are managed by Style Settings. Open Style Settings to customize the "Timesheet Report" section.')
           .setClass('setting-item-description');
-        return; // Don't show manual color settings
+        // Skip manual color settings but continue to show other sections
+      } else {
+        // Manual color settings (only shown if Style Settings is disabled)
+        new Setting(containerEl).setName('Manual Color Settings').setHeading();
+
+        // Primary color
+        new Setting(containerEl)
+          .setName('Primary Color')
+          .setDesc('Main chart color (for hours data)')
+          .addText(text => text
+            .setPlaceholder('#3b82f6')
+            .setValue(this.plugin.settings.chartColors.primary)
+            .onChange(async (value) => {
+              this.plugin.settings.chartColors.primary = value;
+              await this.plugin.saveSettings();
+            }));
+
+        // Secondary color
+        new Setting(containerEl)
+          .setName('Secondary Color')
+          .setDesc('Secondary chart color (for utilization)')
+          .addText(text => text
+            .setPlaceholder('#ef4444')
+            .setValue(this.plugin.settings.chartColors.secondary)
+            .onChange(async (value) => {
+              this.plugin.settings.chartColors.secondary = value;
+              await this.plugin.saveSettings();
+            }));
+
+        // Tertiary color
+        new Setting(containerEl)
+          .setName('Success Color')
+          .setDesc('Color for revenue and positive metrics')
+          .addText(text => text
+            .setPlaceholder('#10b981')
+            .setValue(this.plugin.settings.chartColors.tertiary)
+            .onChange(async (value) => {
+              this.plugin.settings.chartColors.tertiary = value;
+              await this.plugin.saveSettings();
+            }));
+
+        // Quaternary color
+        new Setting(containerEl)
+          .setName('Accent Color')
+          .setDesc('Color for budget and additional data')
+          .addText(text => text
+            .setPlaceholder('#8b5cf6')
+            .setValue(this.plugin.settings.chartColors.quaternary)
+            .onChange(async (value) => {
+              this.plugin.settings.chartColors.quaternary = value;
+              await this.plugin.saveSettings();
+            }));
+
+        // Background color
+        new Setting(containerEl)
+          .setName('Background Color')
+          .setDesc('Chart background color')
+          .addText(text => text
+            .setPlaceholder('rgba(0, 0, 0, 0.05)')
+            .setValue(this.plugin.settings.chartColors.background)
+            .onChange(async (value) => {
+              this.plugin.settings.chartColors.background = value;
+              await this.plugin.saveSettings();
+            }));
       }
     } else {
       new Setting(containerEl)
         .setName('Style Settings Not Available')
         .setDesc('Install the Style Settings plugin for enhanced theme integration and color customization.')
         .setClass('setting-item-description');
+
+      // Manual color settings (only shown if Style Settings is not available)
+      new Setting(containerEl).setName('Manual Color Settings').setHeading();
+
+      // Primary color
+      new Setting(containerEl)
+        .setName('Primary Color')
+        .setDesc('Main chart color (for hours data)')
+        .addText(text => text
+          .setPlaceholder('#3b82f6')
+          .setValue(this.plugin.settings.chartColors.primary)
+          .onChange(async (value) => {
+            this.plugin.settings.chartColors.primary = value;
+            await this.plugin.saveSettings();
+          }));
+
+      // Secondary color
+      new Setting(containerEl)
+        .setName('Secondary Color')
+        .setDesc('Secondary chart color (for utilization)')
+        .addText(text => text
+          .setPlaceholder('#ef4444')
+          .setValue(this.plugin.settings.chartColors.secondary)
+          .onChange(async (value) => {
+            this.plugin.settings.chartColors.secondary = value;
+            await this.plugin.saveSettings();
+          }));
+
+      // Tertiary color
+      new Setting(containerEl)
+        .setName('Success Color')
+        .setDesc('Color for revenue and positive metrics')
+        .addText(text => text
+          .setPlaceholder('#10b981')
+          .setValue(this.plugin.settings.chartColors.tertiary)
+          .onChange(async (value) => {
+            this.plugin.settings.chartColors.tertiary = value;
+            await this.plugin.saveSettings();
+          }));
+
+      // Quaternary color
+      new Setting(containerEl)
+        .setName('Accent Color')
+        .setDesc('Color for budget and additional data')
+        .addText(text => text
+          .setPlaceholder('#8b5cf6')
+          .setValue(this.plugin.settings.chartColors.quaternary)
+          .onChange(async (value) => {
+            this.plugin.settings.chartColors.quaternary = value;
+            await this.plugin.saveSettings();
+          }));
+
+      // Background color
+      new Setting(containerEl)
+        .setName('Background Color')
+        .setDesc('Chart background color')
+        .addText(text => text
+          .setPlaceholder('rgba(0, 0, 0, 0.05)')
+          .setValue(this.plugin.settings.chartColors.background)
+          .onChange(async (value) => {
+            this.plugin.settings.chartColors.background = value;
+            await this.plugin.saveSettings();
+          }));
     }
 
-    // Manual color settings (only shown if Style Settings is disabled or not available)
-    new Setting(containerEl).setName('Manual Color Settings').setHeading();
+    // Kimai Integration section
+    new Setting(containerEl).setName('Kimai Integration').setHeading();
 
-    // Primary color
     new Setting(containerEl)
-      .setName('Primary Color')
-      .setDesc('Main chart color (for hours data)')
-      .addText(text => text
-        .setPlaceholder('#3b82f6')
-        .setValue(this.plugin.settings.chartColors.primary)
+      .setName('Enable Kimai Export')
+      .setDesc('Enable integration with Kimai time tracking system')
+      .addToggle(toggle => toggle
+        .setValue(this.plugin.settings.kimai?.enabled || false)
         .onChange(async (value) => {
-          this.plugin.settings.chartColors.primary = value;
+          if (!this.plugin.settings.kimai) {
+            this.plugin.settings.kimai = {
+              enabled: value,
+              baseUrl: '',
+              apiToken: '',
+              validateSSL: true,
+            };
+          } else {
+            this.plugin.settings.kimai.enabled = value;
+          }
           await this.plugin.saveSettings();
+          this.display(); // Refresh to show/hide Kimai settings
         }));
 
-    // Secondary color
-    new Setting(containerEl)
-      .setName('Secondary Color')
-      .setDesc('Secondary chart color (for utilization)')
-      .addText(text => text
-        .setPlaceholder('#ef4444')
-        .setValue(this.plugin.settings.chartColors.secondary)
-        .onChange(async (value) => {
-          this.plugin.settings.chartColors.secondary = value;
-          await this.plugin.saveSettings();
-        }));
+    if (this.plugin.settings.kimai?.enabled) {
+      new Setting(containerEl)
+        .setName('Kimai Base URL')
+        .setDesc('The URL of your Kimai instance (e.g., https://kimai.example.com)')
+        .addText(text => text
+          .setPlaceholder('https://kimai.example.com')
+          .setValue(this.plugin.settings.kimai?.baseUrl || '')
+          .onChange(async (value) => {
+            if (this.plugin.settings.kimai) {
+              this.plugin.settings.kimai.baseUrl = value;
+              await this.plugin.saveSettings();
+            }
+          }));
 
-    // Tertiary color
-    new Setting(containerEl)
-      .setName('Success Color')
-      .setDesc('Color for revenue and positive metrics')
-      .addText(text => text
-        .setPlaceholder('#10b981')
-        .setValue(this.plugin.settings.chartColors.tertiary)
-        .onChange(async (value) => {
-          this.plugin.settings.chartColors.tertiary = value;
-          await this.plugin.saveSettings();
-        }));
+      new Setting(containerEl)
+        .setName('API Token')
+        .setDesc('Your Kimai API token (generated in your user profile)')
+        .addText(text => {
+          text.inputEl.type = 'password';
+          text
+            .setPlaceholder('Enter your API token')
+            .setValue(this.plugin.settings.kimai?.apiToken || '')
+            .onChange(async (value) => {
+              if (this.plugin.settings.kimai) {
+                this.plugin.settings.kimai.apiToken = value;
+                await this.plugin.saveSettings();
+              }
+            });
+        });
 
-    // Quaternary color
-    new Setting(containerEl)
-      .setName('Accent Color')
-      .setDesc('Color for budget and additional data')
-      .addText(text => text
-        .setPlaceholder('#8b5cf6')
-        .setValue(this.plugin.settings.chartColors.quaternary)
-        .onChange(async (value) => {
-          this.plugin.settings.chartColors.quaternary = value;
-          await this.plugin.saveSettings();
-        }));
+      new Setting(containerEl)
+        .setName('Default Project ID')
+        .setDesc('Default Kimai project ID to use when no project is specified')
+        .addText(text => text
+          .setPlaceholder('1')
+          .setValue(String(this.plugin.settings.kimai?.defaultProjectId || ''))
+          .onChange(async (value) => {
+            const numValue = parseInt(value);
+            if (!isNaN(numValue) && numValue > 0 && this.plugin.settings.kimai) {
+              this.plugin.settings.kimai.defaultProjectId = numValue;
+              await this.plugin.saveSettings();
+            }
+          }));
 
-    // Background color
-    new Setting(containerEl)
-      .setName('Background Color')
-      .setDesc('Chart background color')
-      .addText(text => text
-        .setPlaceholder('rgba(0, 0, 0, 0.05)')
-        .setValue(this.plugin.settings.chartColors.background)
-        .onChange(async (value) => {
-          this.plugin.settings.chartColors.background = value;
-          await this.plugin.saveSettings();
-        }));
+      new Setting(containerEl)
+        .setName('Default Activity ID')
+        .setDesc('Default Kimai activity ID to use when no activity is specified')
+        .addText(text => text
+          .setPlaceholder('1')
+          .setValue(String(this.plugin.settings.kimai?.defaultActivityId || ''))
+          .onChange(async (value) => {
+            const numValue = parseInt(value);
+            if (!isNaN(numValue) && numValue > 0 && this.plugin.settings.kimai) {
+              this.plugin.settings.kimai.defaultActivityId = numValue;
+              await this.plugin.saveSettings();
+            }
+          }));
+
+      new Setting(containerEl)
+        .setName('Validate SSL Certificates')
+        .setDesc('Disable this only if using self-signed certificates (not recommended)')
+        .addToggle(toggle => toggle
+          .setValue(this.plugin.settings.kimai?.validateSSL ?? true)
+          .onChange(async (value) => {
+            if (this.plugin.settings.kimai) {
+              this.plugin.settings.kimai.validateSSL = value;
+              await this.plugin.saveSettings();
+            }
+          }));
+
+      new Setting(containerEl)
+        .setName('Test Connection')
+        .setDesc('Test the connection to your Kimai instance')
+        .addButton(button => button
+          .setButtonText('Test Connection')
+          .setCta()
+          .onClick(async () => {
+            button.setDisabled(true);
+            button.setButtonText('Testing...');
+
+            try {
+              const { KimaiExporter } = await import('./export/KimaiExporter');
+              const exporter = new KimaiExporter(this.plugin, {
+                baseUrl: this.plugin.settings.kimai?.baseUrl || '',
+                apiToken: this.plugin.settings.kimai?.apiToken || '',
+                defaultProjectId: this.plugin.settings.kimai?.defaultProjectId,
+                defaultActivityId: this.plugin.settings.kimai?.defaultActivityId,
+                validateSSL: this.plugin.settings.kimai?.validateSSL ?? true,
+              });
+
+              await exporter.testConnection();
+            } catch (error) {
+              console.error('Kimai connection test failed:', error);
+            } finally {
+              button.setDisabled(false);
+              button.setButtonText('Test Connection');
+            }
+          }));
+
+      new Setting(containerEl)
+        .setDesc('To find your project and activity IDs, log into Kimai and navigate to the Projects or Activities sections. The ID is shown in the URL or table.')
+        .setClass('setting-item-description');
+    }
   }
 }
